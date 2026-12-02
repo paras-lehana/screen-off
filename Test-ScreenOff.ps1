@@ -36,6 +36,7 @@ Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File | ForEach-Object 
     if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 }
 Write-Output 'PASS PowerShell parsing, zero errors.'
+& (Join-Path $PSScriptRoot 'test-aura-engines.ps1')
 & (Join-Path $PSScriptRoot 'LightingHost\publish\ScreenOff.LightingHost.exe') --self-test
 if ($LASTEXITCODE -ne 0) { throw 'Backend simulation failed.' }
 Write-Output ('Evidence: ' + $output)

@@ -2,6 +2,21 @@
 
 *19 November 2026 · Screen Off 1.21 · agent-desktop 1.3.1 · Windows 11 build 26300*
 
+> **Update — 2 December 2026 (Screen Off 1.22).** The owner chose agent-desktop first with the built-in
+> method as fallback. Two changes made that work:
+> 1. The [paras-lehana fork](https://github.com/paras-lehana/agent-desktop) adds `--allow-unknown-visibility`:
+>    an *unknown* visibility check passes for actions delivered without a pointer (a known hidden or offscreen
+>    control still fails). The first version keyed this on agent-desktop's "needs geometry" rule, which treats
+>    `select` as geometric, so the effect buttons were still refused; keying it on "delivered without a pointer"
+>    fixed it.
+> 2. [desktop-flows](https://github.com/paras-lehana/agent-desktop/tree/main/desktop-flows) runs the effect
+>    selection as a JSON flow, step by step, agent-desktop first and direct UIA if it fails, and records which
+>    engine did what.
+>
+> Measured on the same PC: every selection by agent-desktop, Dark 19.0 s and restore 11.4 s through Screen
+> Off's worker (built-in only: about 3-8 s); with agent-desktop unavailable each step fell back to UIA and the
+> cycle still passed. Section 3 below describes the state on 19 November.
+
 **Decision: Screen Off keeps its own UI Automation code.** agent-desktop found every Armoury Crate control we use,
 but it refused to press the two that matter (Dark and Breathing), and every step took 1-3 seconds instead of
 milliseconds. The version before this study is archived as git tag `v1.21` (runtime code unchanged).

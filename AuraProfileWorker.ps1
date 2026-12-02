@@ -27,6 +27,10 @@ $AURA_SETTLE_MS = 1500
 # close it as the last step of the restore. Closing it first made the wake-time relaunch slow.
 $AURA_CLOSE_AFTER_DARK = $false
 $AURA_CLOSE_TIMEOUT_MS = 5000
+# desktop-flows (1.22): the flow that selects one effect inside the open window, and how long it may run.
+# agent-desktop needs about 1-3 s per call, so three selections plus the check take 10-20 s.
+$AURA_FLOW = 'armoury-select-effect'
+$AURA_FLOW_TIMEOUT_MS = 90000
 $OWNER_POLL_MS = 250
 $ErrorActionPreference = 'Stop'
 $encoding = New-Object System.Text.UTF8Encoding($false)
@@ -50,6 +54,8 @@ function Hide-Window {
     } catch { Write-Log ('Hide-window warning: '+$_.Exception.Message) }
     Write-Hidden
 }
+. (Join-Path $PSScriptRoot 'AuraEngines.ps1')
+$engineSettings = Get-AuraEngineSettings (Join-Path $PSScriptRoot 'settings.ini')
 $parentProcess = $null
 $minimizeAfterAction = $false
 # Written when Dark is selected, removed when the effect is restored. If a restore fails (locked desktop,
@@ -136,11 +142,65 @@ function Open-Effects {
         $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
     }
     Hide-Window
+}
+# Built-in path (since 1.8): Lighting & Aura Sync > Aura Effects, through UI Automation directly.
+function Open-AuraEffectsBuiltin {
     Select-Element (Wait-Element $script:window $AURA_NAV_NAME)
     Write-Log 'Lighting & Aura Sync selected'
     Select-Element (Wait-Element $script:window $AURA_TAB_NAME)
     Write-Log 'Aura Effects selected'
-    $null=Wait-Element $script:window $AURA_DARK_ID -Id
+}
+# Runs the desktop-flows flow for one effect (engine order from settings). Returns $true when it passed.
+# Esc / a stop still cancels the Dark step while the flow runs.
+function Invoke-EffectFlow([string]$EffectId) {
+    $node = (Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $node) { Write-Log 'Flows: Node.js not found; using the built-in method'; return $false }
+    $flowArgs = @($script:engineSettings.FlowsCli, 'run', $AURA_FLOW, '--param', ('effect_id=' + $EffectId),
+        '--engines', ($script:engineSettings.Engines -join ','), '--source', 'screen-off', '--json')
+    $psi = New-Object Diagnostics.ProcessStartInfo $node
+    $psi.Arguments = ($flowArgs | ForEach-Object { '"' + ([string]$_ -replace '"', '\"') + '"' }) -join ' '
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    Write-Log ('Flows: ' + $AURA_FLOW + ' effect=' + $EffectId + ' engines=' + ($script:engineSettings.Engines -join ','))
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $process = [Diagnostics.Process]::Start($psi)
+    $outTask = $process.StandardOutput.ReadToEndAsync()
+    $errTask = $process.StandardError.ReadToEndAsync()
+    while (-not $process.WaitForExit(250)) {
+        if ($watch.ElapsedMilliseconds -ge $AURA_FLOW_TIMEOUT_MS) {
+            try { $process.Kill() } catch { }
+            Write-Log ('Flows: no answer within ' + $AURA_FLOW_TIMEOUT_MS + ' ms')
+            return $false
+        }
+        try { Check-Cancelled } catch { try { $process.Kill() } catch { }; throw }
+    }
+    $process.WaitForExit()
+    $lastLine = @($outTask.Result.Trim() -split "`n")[-1]
+    try { $run = $lastLine | ConvertFrom-Json } catch {
+        Write-Log ('Flows: no result (' + $errTask.Result.Trim() + ')')
+        return $false
+    }
+    foreach ($step in @($run.steps)) {
+        $how = if ($step.ok) { 'ok' } elseif ($step.skipped) { 'skipped' } else { 'failed' }
+        $extra = if ($step.fallback) { ' (fallback)' } else { '' }
+        if ($step.error) { $extra += ' - ' + $step.error }
+        Write-Log ('Flow step ' + $step.key + ' ' + $step.label + ': ' + $how + ' via ' + $step.engine + ' in ' + $step.ms + ' ms' + $extra)
+    }
+    Write-Log ('Flow ' + $AURA_FLOW + ' ' + $(if ($run.ok) { 'passed' } else { 'failed' }) + ' in ' + $run.ms + ' ms (run ' + $run.id + ')')
+    return [bool]$run.ok
+}
+# Selects one effect: through the flow when agent-desktop is configured, otherwise (or if the flow cannot
+# run or fails) through the built-in path, unless the settings switched the built-in method off.
+function Select-Effect([string]$EffectId) {
+    if (Test-UseFlows $script:engineSettings) {
+        if (Invoke-EffectFlow $EffectId) { return }
+        if ($script:engineSettings.Engines -notcontains 'uia') { throw ('desktop-flows could not select ' + $EffectId + ' and the built-in method is switched off') }
+        Write-Log 'Falling back to the built-in UI Automation path'
+    }
+    Open-AuraEffectsBuiltin
+    Select-Element (Wait-Element $script:window $EffectId -Id)
 }
 function Finish-UiAction([switch]$KeepOpen) {
     try {
@@ -174,13 +234,14 @@ try {
     if($RestoreOnly) {
         $restoring=$true
         Open-Effects
-        Select-Element (Wait-Element $window $restoreId -Id)
+        Select-Effect $restoreId
         Write-Log ('Restored lighting effect ' + $restoreId + ' (restore-only run)')
         Clear-Pending
         return
     }
     Open-Effects
     if($RestorePrevious) {
+        Open-AuraEffectsBuiltin
         foreach($candidate in $AURA_KNOWN_EFFECT_IDS) {
             $element=Find-Element $window $candidate -Id
             if($null -ne $element -and $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) {
@@ -193,11 +254,11 @@ try {
     [IO.File]::WriteAllText($StatePrefix+'.restore-effect',$restoreId,$encoding)
     Check-Cancelled
     $changed=$true
-    Select-Element (Wait-Element $window $AURA_DARK_ID -Id)
+    Select-Effect $AURA_DARK_ID
     Set-Pending
     Finish-UiAction -KeepOpen:(-not $AURA_CLOSE_AFTER_DARK)
     Write-Log ('Selected Dark (Off); restore target='+$restoreId+'; UI selection is not physical LED confirmation.')
-    Set-Status 'APPLIED|Aura Sync Dark (Off) selected through Windows UI Automation'
+    Set-Status ('APPLIED|Aura Sync Dark (Off) selected (engines ' + ($engineSettings.Engines -join ',') + ')')
     while(-not (Test-Path -LiteralPath ($StatePrefix+'.stop'))) {
         if($parentProcess.WaitForExit($OWNER_POLL_MS)) { break }
     }
@@ -210,7 +271,7 @@ try {
             $restoring=$true
             Write-Log 'Restore requested'
             Open-Effects
-            Select-Element (Wait-Element $window $restoreId -Id)
+            Select-Effect $restoreId
             Write-Log ('Restored lighting effect '+$restoreId)
             Clear-Pending
             $script:window = $script:window

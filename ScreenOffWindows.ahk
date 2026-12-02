@@ -10,7 +10,7 @@
 #Include DisplayPresence.ahk
 #Include WindowLayout.ahk
 ; Windows display standby and temporary Aura control; no monitor DDC commands.
-VERSION := "1.21"
+VERSION := "1.22"
 ; Armoury Crate is closed after each lighting change, so wake restarts it (owner, 21 Oct).
 WAKE_LIGHTING_TIMEOUT_MS := 75000
 mode := A_Args.Length ? A_Args[1] : ""
@@ -181,7 +181,7 @@ TurnOff(*) {
         ; 2) Lighting systems and their apps, hidden behind the covers. A recovery run that is still using
         ;    Armoury Crate finishes first (they would fight over its window).
         waited := A_TickCount
-        while recoveryPid && ProcessExist(recoveryPid) && A_TickCount-waited < 45000 && active
+        while recoveryPid && ProcessExist(recoveryPid) && A_TickCount-waited < 90000 && active
             Sleep(100)
         lightingBusy := true
         try {

@@ -38,6 +38,9 @@ How to use it:
 | 13 | Monitor left unreachable by a DDC power-off | 1.0 (withdrawn) | code review | search changes for VCP `D6` writes | only `D6=01` exists, in `recovery/` |
 | 14 | Not running after a restart | 21 Oct | P | sign in after a reboot | tray icon present; log `Ready v` |
 | 15 | A lighting app (iCUE, Armoury Crate) left open by the utility | 23 Oct | P | after the cycle | no iCUE or Armoury Crate window open |
+| 16 | agent-desktop engine (Engines=agent-desktop,uia) does not darken or restore | 1.22 | P + log | cycle steps 2-3 | lights dark and back; rgb-aura log has `Flow armoury-select-effect passed` (steps `via agent-desktop`) |
+| 17 | agent-desktop failing leaves the lights wrong | 1.22 | A + log | `test-aura-engines.ps1`; desktop-flows `npm test` (fallback cases) | steps show `via uia ... (fallback)` and the cycle still completes |
+| 18 | Slower agent-desktop Dark step cut off or skipped | 1.22 | P + log | cycle step 2 and step 4 | Dark finishes well inside 90 s; no `preparation exceeded` in the log |
 
 ## Known open items
 

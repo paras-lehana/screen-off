@@ -119,13 +119,26 @@ Physical behaviour still needs a person watching the hardware: every past proble
 [REGRESSION-CHECKLIST.md](REGRESSION-CHECKLIST.md), to be run in full after any change (see
 [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-## Why plain UI Automation (and not an agent tool)
+## Engines: built-in UI Automation, or agent-desktop with fallback
 
-Armoury Crate is driven with Windows UI Automation called directly from PowerShell. In November 2026 we compared
-this with [agent-desktop](https://github.com/vercel-labs/agent-desktop), an accessibility-tree CLI built for AI
-agents. It found every control but refused to select the effect buttons, and each step took seconds. The full test,
-with a diagram of how both work: [research/2026-11-19-agent-desktop-vs-uia.md](research/2026-11-19-agent-desktop-vs-uia.md).
-agent-desktop is still handy for maintenance: when ASUS renames a control, map the new names with its `find` command.
+Armoury Crate's controls are pressed through Windows UI Automation called directly from PowerShell (the
+default, `[Aura] Engines=uia`). Since 1.22 they can also be pressed by
+[agent-desktop](https://github.com/vercel-labs/agent-desktop), an accessibility-tree CLI built for AI agents,
+with the built-in method as fallback:
+
+```ini
+[Aura]
+Engines=agent-desktop,uia
+FlowsCli=C:\Code\agent-desktop\desktop-flows\bin\desktop-flow.js
+```
+
+This uses [desktop-flows](https://github.com/paras-lehana/agent-desktop/tree/main/desktop-flows) from the
+paras-lehana fork: the effect selection is a JSON flow, each step is tried with agent-desktop first and with
+UI Automation if that fails, and every run (with the engine that did each step) shows in its local studio. Stock
+agent-desktop 1.3.1 refuses Armoury Crate's effect buttons; the fork's `--allow-unknown-visibility` fixes that.
+Screen Off keeps its own window handling and falls back to the built-in path if the flow cannot run. The Dark
+step then takes about 15-20 s instead of 3-8 s (it happens behind the black covers). Background and
+measurements: [research/2026-11-19-agent-desktop-vs-uia.md](research/2026-11-19-agent-desktop-vs-uia.md).
 
 ## Status
 

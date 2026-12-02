@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.22 — 2 December 2026
+- New: Armoury Crate's controls can be pressed by agent-desktop with the built-in UI Automation as fallback.
+  `[Aura] Engines=agent-desktop,uia` plus `FlowsCli=` (desktop-flows from the paras-lehana/agent-desktop fork)
+  makes the worker run the `armoury-select-effect` flow for the effect; it keeps its own window handling and
+  falls back to the built-in path if the flow cannot run or fails. `Engines` is read at every lighting change,
+  so the desktop-flows studio can switch it without a restart. Default stays `uia` (nothing else needed).
+- The Dark step may take up to 90 s (was 45 s) and a restore worker is ended after 120 s (was 60 s); an
+  off right after a wake waits up to 120 s for a running restore.
+- Tested on the owner's PC (lighting only, screens on): Dark 19.0 s and restore 11.4 s with every step by
+  agent-desktop; with agent-desktop unavailable every step fell back to UI Automation (10.1 s / 3.5 s).
+  Offline suite PASS including 10 new engine-settings checks. A full off/wake cycle is not yet run.
+
 ## Notes — 19 November 2026 (no code change)
 - Compared the Armoury Crate automation with agent-desktop 1.3.1 on real hardware; Screen Off keeps its own UI
   Automation code. Write-up: [research/2026-11-19-agent-desktop-vs-uia.md](research/2026-11-19-agent-desktop-vs-uia.md).

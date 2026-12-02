@@ -39,7 +39,8 @@ class LightingController {
         pid := 0
         Run(command, A_ScriptDir, "Hide", &pid)
         this.workerPid := pid
-        deadline := A_TickCount+45000
+        ; 90 s (was 45 s): an agent-desktop flow (1.22) takes 10-20 s on top of a cold Armoury Crate start.
+        deadline := A_TickCount+90000
         Loop {
             if IsObject(isCancelled) && isCancelled.Call() {
                 this.Restore()
@@ -56,14 +57,14 @@ class LightingController {
             }
             if A_TickCount >= deadline {
                 this.Restore()
-                throw Error("preparation exceeded 45 seconds")
+                throw Error("preparation exceeded 90 seconds")
             }
             Sleep(50)
         }
     }
     ; Off pressed right after a wake (6 Nov 01:29:00, 3 s after): the restore was still running, both systems
     ; were skipped and the lights stayed on while the screens went off. Wait for it behind the covers instead.
-    WaitForPreviousWorker(isCancelled := 0, limitMs := 60000) {
+    WaitForPreviousWorker(isCancelled := 0, limitMs := 120000) {
         if !this.workerPid || !ProcessExist(this.workerPid)
             return
         waited := A_TickCount
@@ -111,9 +112,9 @@ class LightingController {
         if ProcessExist(this.workerPid) {
             ; A vendor call that never returns must not keep devices dark: ending the
             ; process makes the vendor service drop its control and restore lighting.
-            if this.HasOwnProp("restoreRequested") && A_TickCount-this.restoreRequested > 60000 {
+            if this.HasOwnProp("restoreRequested") && A_TickCount-this.restoreRequested > 120000 {
                 ProcessClose(this.workerPid)
-                return "ERROR|" this.label " worker did not release within 60 s and was ended; its service restores lighting."
+                return "ERROR|" this.label " worker did not release within 120 s and was ended; its service restores lighting."
             }
             return "pending"
         }

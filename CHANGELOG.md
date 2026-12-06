@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.23 — 7 December 2026
+- Off and wake now interrupt each other instead of waiting (owner, 7 Dec: a quick on/off took so long that
+  Screen Off had to be stopped):
+  - **Wake during switch-off** (the wake key while the lights are still going dark): the lighting step stops at
+    once and the screens come back. Until 1.22 the switch-off finished first (about 20 s with agent-desktop),
+    went into standby and only then woke. Lights that were already switched off come back as in a normal wake
+    (after sign-in when Windows locks on wake).
+  - **Off during the wake's lighting restore**: the restore is stopped with its child processes (desktop-flows,
+    agent-desktop, the UIA host) and the switch-off starts at once; 1.21-1.22 waited up to 120 s. A system whose
+    restore was still held for sign-in is simply kept dark, so a quick re-off costs nothing there. A recovery
+    run of the ASUS lights is stopped the same way.
+  - The wake's leftover timers (lifting the covers, watching the restore) are stopped when off takes over.
+- When a flow is cancelled, the Armoury worker now ends the whole process tree (no orphaned agent-desktop call).
+- New `Install-Shortcuts.ps1`: "Screen Off" (starts it and opens Settings) and "Desktop Flows Studio" in the Start
+  menu (folder "Screen Off") and on the Desktop; `-Remove` undoes it.
+- Offline suite PASS (lighting-set 30 checks, incl. take-over, keep-dark, held-restore and wake-cancel cases).
+  The interrupt paths are not yet tried on hardware (written while the owner slept; screens stayed off).
+
 ## 1.22 — 2 December 2026
 - New: Armoury Crate's controls can be pressed by agent-desktop with the built-in UI Automation as fallback.
   `[Aura] Engines=agent-desktop,uia` plus `FlowsCli=` (desktop-flows from the paras-lehana/agent-desktop fork)

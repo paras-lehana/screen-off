@@ -10,7 +10,7 @@
 #Include DisplayPresence.ahk
 #Include WindowLayout.ahk
 ; Windows display standby and temporary Aura control; no monitor DDC commands.
-VERSION := "1.22"
+VERSION := "1.23"
 ; Armoury Crate is closed after each lighting change, so wake restarts it (owner, 21 Oct).
 WAKE_LIGHTING_TIMEOUT_MS := 75000
 mode := A_Args.Length ? A_Args[1] : ""
@@ -146,6 +146,11 @@ TurnOff(*) {
         return
     busy := true
     preparationCancellation := ""
+    ; 1.23: switching off takes over from a wake that is still finishing: its cover and restore timers stop
+    ; here, and the lighting step below stops any restore that is still running instead of waiting for it.
+    SetTimer(FinishWakeDisplay, 0)
+    SetTimer(WatchLightingRestore, 0)
+    lighting.deferUiOnCancel := false
     if mode != "--check" {
         UpdateTray("Turning off")
         ShowNotice("Turning off screen and lights...", "Screens go dark now; lights and apps are handled next, out of sight."
@@ -178,11 +183,12 @@ TurnOff(*) {
         RaiseNotice()
         UpdateTray("Off")
         Critical("Off")
-        ; 2) Lighting systems and their apps, hidden behind the covers. A recovery run that is still using
-        ;    Armoury Crate finishes first (they would fight over its window).
-        waited := A_TickCount
-        while recoveryPid && ProcessExist(recoveryPid) && A_TickCount-waited < 90000 && active
-            Sleep(100)
+        ; 2) Lighting systems and their apps, hidden behind the covers. A recovery run still using Armoury
+        ;    Crate is stopped first (they would fight over its window; 1.23: off never waits for it).
+        if recoveryPid && ProcessExist(recoveryPid) {
+            EndProcessTree(recoveryPid)
+            Log("Stopped the ASUS lights recovery run to switch off at once.")
+        }
         lightingBusy := true
         try {
             WaitForLightingBeforeStandby(ObjBindMethod(lighting,"Darken"),
@@ -300,14 +306,20 @@ WakeOnRelease(hook, vk, sc) {
 }
 
 RequestWake() {
-    global wakeEarly
+    global wakeEarly, preparationCancellation
     if !active || wakeGate.pending
         return
     if lightingBusy {
-        ; Stop the lighting step first; the wake itself follows from that.
-        wakeEarly := true
-        Log("Wake requested while lighting was being turned off; stopping that step.")
-        SetTimer(RequestWake, -150)
+        ; 1.23 (owner, 7 Dec): a wake during switch-off wins at once. Until 1.22 the switch-off was finished
+        ; first (about 20 s through agent-desktop) and the wake queued behind it. Now the lighting step stops
+        ; now; the lights come back through the normal wake, held for sign-in when Windows will lock.
+        if !wakeEarly {
+            wakeEarly := true
+            lighting.deferUiOnCancel := sessionLocked || wakeGate.enabled
+            preparationCancellation := "Wake pressed while the lights were switching off."
+            Log("Wake requested while lighting was being turned off; stopping that step now.")
+        }
+        SetTimer(RequestWake, -100)
         return
     }
     wakeEarly := false

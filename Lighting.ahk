@@ -13,7 +13,15 @@ class LightingController {
     Darken(isCancelled := 0) {
         if IsObject(isCancelled)
             CheckPreparationCancellation(isCancelled)
-        this.WaitForPreviousWorker(isCancelled)
+        switch this.TakeOverPreviousWorker() {
+            case "kept":
+                Log(this.label " is still dark from the last switch-off (its restore was waiting for sign-in); kept as it is.")
+                return
+            case "stopped":
+                Log("Stopped the " this.label " restore that was still running, to switch off at once.")
+            case "stuck":
+                throw Error("The previous " this.label " worker could not be stopped.")
+        }
         if this.HasOwnProp("restoreRequested")
             this.DeleteProp("restoreRequested")
         DirCreate(A_ScriptDir "\logs")
@@ -42,10 +50,10 @@ class LightingController {
         ; 90 s (was 45 s): an agent-desktop flow (1.22) takes 10-20 s on top of a cold Armoury Crate start.
         deadline := A_TickCount+90000
         Loop {
-            if IsObject(isCancelled) && isCancelled.Call() {
-                this.Restore()
+            ; Stopped by Esc, a lock or a wake: LightingSet decides how this system is restored (at once,
+            ; or held for sign-in when Windows is about to lock).
+            if IsObject(isCancelled) && isCancelled.Call()
                 CheckPreparationCancellation(isCancelled)
-            }
             status := this.ReadStatus()
             if SubStr(status,1,8) = "APPLIED|" {
                 Log(this.label " black submitted; physical result unverified: " SubStr(status,9))
@@ -62,20 +70,18 @@ class LightingController {
             Sleep(50)
         }
     }
-    ; Off pressed right after a wake (6 Nov 01:29:00, 3 s after): the restore was still running, both systems
-    ; were skipped and the lights stayed on while the screens went off. Wait for it behind the covers instead.
-    WaitForPreviousWorker(isCancelled := 0, limitMs := 120000) {
+    ; Off never waits for the previous wake's lighting work (1.23; owner, 7 Dec: "stop that and interrupt
+    ; and do that turn off thing"; 1.21 waited up to 120 s). A worker still holding the lights dark (its
+    ; restore was held for sign-in) is kept: the lights are already off. A worker that is restoring, or
+    ; still starting, is ended with its child processes (desktop-flows, agent-desktop, the UIA host).
+    TakeOverPreviousWorker() {
         if !this.workerPid || !ProcessExist(this.workerPid)
-            return
-        waited := A_TickCount
-        while ProcessExist(this.workerPid) && A_TickCount-waited < limitMs {
-            if IsObject(isCancelled) && isCancelled.Call()
-                CheckPreparationCancellation(isCancelled)
-            Sleep(100)
-        }
-        if ProcessExist(this.workerPid)
-            throw Error("The previous " this.label " worker is still restoring. Try again shortly.")
-        Log("Waited " Round((A_TickCount-waited)/1000, 1) " s for the previous " this.label " restore before switching off.")
+            return "none"
+        if !this.HasOwnProp("restoreRequested") && !FileExist(this.prefix ".stop")
+            && SubStr(this.ReadStatus(), 1, 8) = "APPLIED|"
+            return "kept"
+        EndProcessTree(this.workerPid)
+        return ProcessExist(this.workerPid) ? "stuck" : "stopped"
     }
     ReadStatus() {
         status := ""
@@ -145,6 +151,8 @@ class LightingSet {
         this.skipped := []
         this.skippedControllers := []
         this.deferred := []
+        ; Set by a wake that interrupts switch-off: restore UI-driven systems after sign-in, not now.
+        this.deferUiOnCancel := false
     }
     Describe() => ScreenOffConfig.Describe(this.cfg)
     ; A running worker blocks reconfiguration until it has released its devices.
@@ -158,12 +166,15 @@ class LightingSet {
     }
     Darken(isCancelled := 0) {
         this.active := [], this.skipped := [], this.skippedControllers := []
+        ; Switching off again: a restore that was held for sign-in no longer applies (that worker is kept
+        ; dark or stopped by its controller).
+        this.deferred := []
         for controller in this.controllers {
             try {
                 controller.Darken(isCancelled)
                 this.active.Push(controller)
             } catch PreparationCancelled as err {
-                this.Restore()
+                this.Restore(this.deferUiOnCancel)
                 throw err
             } catch Error as err {
                 this.skipped.Push(controller.label ": " err.Message)
@@ -235,4 +246,15 @@ class LightingSet {
                 return problem
         return ""
     }
+}
+
+; Ends a process and every process it started (taskkill /T), then waits up to 3 s for it to exit.
+EndProcessTree(pid) {
+    if !pid || !ProcessExist(pid)
+        return true
+    try RunWait(A_ComSpec ' /c taskkill /PID ' pid ' /T /F', , "Hide")
+    waited := A_TickCount
+    while ProcessExist(pid) && A_TickCount-waited < 3000
+        Sleep(50)
+    return !ProcessExist(pid)
 }

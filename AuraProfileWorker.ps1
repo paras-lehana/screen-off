@@ -150,6 +150,10 @@ function Open-AuraEffectsBuiltin {
     Select-Element (Wait-Element $script:window $AURA_TAB_NAME)
     Write-Log 'Aura Effects selected'
 }
+# Ends a process and its children (node -> agent-desktop / UIA host), so no orphaned call lands later.
+function Stop-ProcessTree([int]$Id) {
+    try { & "$env:WINDIR\System32\taskkill.exe" /PID $Id /T /F 2>$null | Out-Null } catch { }
+}
 # Runs the desktop-flows flow for one effect (engine order from settings). Returns $true when it passed.
 # Esc / a stop still cancels the Dark step while the flow runs.
 function Invoke-EffectFlow([string]$EffectId) {
@@ -170,11 +174,11 @@ function Invoke-EffectFlow([string]$EffectId) {
     $errTask = $process.StandardError.ReadToEndAsync()
     while (-not $process.WaitForExit(250)) {
         if ($watch.ElapsedMilliseconds -ge $AURA_FLOW_TIMEOUT_MS) {
-            try { $process.Kill() } catch { }
+            Stop-ProcessTree $process.Id
             Write-Log ('Flows: no answer within ' + $AURA_FLOW_TIMEOUT_MS + ' ms')
             return $false
         }
-        try { Check-Cancelled } catch { try { $process.Kill() } catch { }; throw }
+        try { Check-Cancelled } catch { Stop-ProcessTree $process.Id; Write-Log 'Flows: stopped (switch-off cancelled)'; throw }
     }
     $process.WaitForExit()
     $lastLine = @($outTask.Result.Trim() -split "`n")[-1]

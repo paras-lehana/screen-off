@@ -22,6 +22,8 @@ the room goes dark, the PC keeps working, and a stray mouse bump does not wake t
 - While dark, mouse movement, clicks and other keys are ignored, so they do not wake the screens.
   **Esc** is the only cancel: while the lights are still switching off it restores everything.
 - **Ctrl+Alt+Esc**: restore everything and exit.
+- Off and wake interrupt each other: the wake key while the lights are still switching off wakes at once, and
+  Ctrl+Alt+F12 while the lights are still coming back after a wake switches off at once (1.23).
 - After wake it checks every monitor came back and tells you if one did not, and puts windows back
   on the screen they were on (DisplayPort monitors disconnect while asleep and Windows moves them).
 - A tray icon shows the state, keys and the lighting systems in use; double-click for Settings.
@@ -54,7 +56,8 @@ changing any colour. Device-by-device results: [SUPPORT.md](SUPPORT.md).
 2. Clone or download this repository.
 3. Start it: `powershell -ExecutionPolicy Bypass -File .\Start-ScreenOff.ps1`
 4. Optional: start it at every sign-in with `.\Install-Startup.ps1` (per user, no admin;
-   `-Remove` undoes it).
+   `-Remove` undoes it), and add Start menu and Desktop shortcuts with `.\Install-Shortcuts.ps1`
+   ("Screen Off" opens Settings; "Desktop Flows Studio" appears when `FlowsCli` is set).
 5. Open **Settings** from the tray icon and tick your lighting systems.
 
 ### Corsair setup
@@ -142,7 +145,7 @@ measurements: [research/2026-11-19-agent-desktop-vs-uia.md](research/2026-11-19-
 
 ## Status
 
-Version 1.21. Windows 10/11, AutoHotkey 2.0. Tested on one PC so far; see [SUPPORT.md](SUPPORT.md)
+Version 1.23. Windows 10/11, AutoHotkey 2.0. Tested on one PC so far; see [SUPPORT.md](SUPPORT.md)
 for what has been confirmed on real hardware and what is only implemented.
 
 ## License

@@ -111,25 +111,47 @@ try {
     Check(!LightingController("aura", sdkCfg).NeedsUnlockedSession(), "Aura SDK does not need the UI")
     Check(LightingController("corsair", sdkCfg).NeedsUnlockedSession(), "Corsair hand-back waits for sign-in")
     Check(!LightingController("openrgb", sdkCfg).NeedsUnlockedSession(), "OpenRGB restores immediately")
-    ; Off pressed while the previous restore is still running (6 Nov regression): wait, never skip.
-    busyWorker := LightingController("aura", profileCfg)
-    Run('"' A_WinDir '\System32\PING.EXE" -n 2 127.0.0.1', , "Hide", &shortPid)
-    busyWorker.workerPid := shortPid
+    ; Off pressed while the previous wake's lighting work is still running (owner, 7 Dec): take over at once.
+    worker := LightingController("aura", profileCfg)
+    Check(worker.TakeOverPreviousWorker() = "none", "No previous worker: nothing to take over")
+    worker.prefix := A_Temp "\screenoff-test-" A_TickCount
+    Run('"' A_WinDir '\System32\PING.EXE" -n 30 127.0.0.1', , "Hide", &longPid)
+    worker.workerPid := longPid
+    worker.restoreRequested := A_TickCount
     started := A_TickCount
-    busyWorker.WaitForPreviousWorker(0, 10000)
-    Check(!ProcessExist(shortPid) && A_TickCount-started >= 300, "Off waits for a restore that is still running")
-    busyWorker.workerPid := DllCall("GetCurrentProcessId")
-    timedOut := false
-    try busyWorker.WaitForPreviousWorker(0, 300)
-    catch Error as caught
-        timedOut := InStr(caught.Message, "still restoring")
-    Check(timedOut, "A restore that never ends is reported after the limit")
-    escPressed := false
-    try busyWorker.WaitForPreviousWorker(() => true, 10000)
+    Check(worker.TakeOverPreviousWorker() = "stopped" && !ProcessExist(longPid) && A_TickCount-started < 5000,
+        "A restore that is still running is stopped at once, not waited for")
+    worker.DeleteProp("restoreRequested")
+    Run('"' A_WinDir '\System32\PING.EXE" -n 30 127.0.0.1', , "Hide", &heldPid)
+    worker.workerPid := heldPid
+    FileAppend("APPLIED|test", worker.prefix ".status", "UTF-8")
+    Check(worker.TakeOverPreviousWorker() = "kept" && ProcessExist(heldPid), "A worker still holding the lights dark is kept (quick re-off)")
+    FileDelete(worker.prefix ".status")
+    Check(worker.TakeOverPreviousWorker() = "stopped" && !ProcessExist(heldPid), "A worker that never reported dark is stopped")
+    Run('"' A_WinDir '\System32\PING.EXE" -n 30 127.0.0.1', , "Hide", &releasedPid)
+    worker.workerPid := releasedPid
+    FileAppend("APPLIED|test", worker.prefix ".status", "UTF-8")
+    FileAppend("release", worker.prefix ".stop", "UTF-8")
+    Check(worker.TakeOverPreviousWorker() = "stopped" && !ProcessExist(releasedPid), "A worker already told to restore is stopped")
+    try FileDelete(worker.prefix ".*")
+    ; Switching off again drops a restore that was held for sign-in.
+    heldAura := FakeController("Aura"), heldAura.needsUnlock := true, heldAura.workerPid := DllCall("GetCurrentProcessId")
+    lights := SetOf(heldAura, FakeController("Corsair"))
+    lights.Darken()
+    lights.Restore(true)
+    Check(lights.HasDeferred(), "A restore is held for sign-in before the re-off")
+    lights.Darken()
+    Check(!lights.HasDeferred(), "Switching off again clears the held restore")
+    ; Wake pressed during switch-off while Windows will lock: UI systems wait for sign-in, others restore now.
+    ui := FakeController("Aura","cancel"), ui.needsUnlock := true, ui.workerPid := DllCall("GetCurrentProcessId")
+    plain := FakeController("OpenRGB")
+    lights := SetOf(plain, ui)
+    lights.deferUiOnCancel := true
+    try lights.Darken()
     catch PreparationCancelled
-        escPressed := true
-    Check(escPressed, "Esc still cancels while waiting")
-    FileAppend("PASS " checks " lighting-set checks; fake controllers and a short ping process only.`n", "*")
+        checks += 0
+    Check(plain.restored && !ui.restored && lights.HasDeferred(), "Wake during switch-off: the UI restore is held for sign-in")
+    FileAppend("PASS " checks " lighting-set checks; fake controllers and short ping processes only.`n", "*")
 } catch Error as testError {
     FileAppend("FAIL " testError.Message "`n", "**")
     ExitApp(1)

@@ -18,6 +18,8 @@ How to use it:
 2. Ctrl+Alt+F12, release. Wait 60 s. Move the mouse and press a few keys (not the wake key).
 3. Space. Sign in. Wait 60 s.
 4. Within 5 s of signing in, press Ctrl+Alt+F12 again. Wait 30 s. Space, sign in.
+5. Press Ctrl+Alt+F12 and, while the lights are still going dark (first ~10 s), press Space.
+6. Sign in and, while the ASUS lights are still coming back, press Ctrl+Alt+F12. Space, sign in.
 
 ## Checks
 
@@ -31,7 +33,7 @@ How to use it:
 | 6 | Armoury Crate window visible on screen or left open | 1.10, 1.14, 1.15 | P | cycle steps 2-3 | no Armoury window seen; none open afterwards |
 | 7 | Corsair keyboard stayed lit during off | 1.11 | P + log | cycle step 2 | keyboard dark; worker log `0 nonblack` |
 | 8 | Corsair keyboard stayed dark after wake | 1.19 | P | cycle step 3 | keyboard shows the active iCUE profile. If that profile is itself a lights-off profile the keyboard stays dark, which is not a Screen Off fault |
-| 9 | Off pressed right after a wake skipped the lights (both still restoring) | 1.21 | A + P | lighting-set test `Off waits for a restore that is still running`; cycle step 4 | lights go dark in step 4 too; log may show `Waited ... s for the previous` |
+| 9 | Off pressed right after a wake skipped the lights (both still restoring) | 1.21, 1.23 | A + P | lighting-set tests `A restore that is still running is stopped at once`, `kept (quick re-off)`; cycle step 4 | lights go dark in step 4 too, without a long wait; log may show `Stopped the ... restore` or `kept as it is` |
 | 10 | Windows moved to the primary screen after wake (incl. maximized VS Code) | 1.13, 1.16 | A + P | window-layout tests; cycle step 3 | every window back on its own screen |
 | 11 | A monitor did not come back after wake | 1.9 | P + log | cycle step 3 | log `Screens back after wake:` names both screens |
 | 12 | Utility exited during monitor flapping and left the screens on | 1.17 | log | after any night | log has no `Exiting`/error exit between off and wake |
@@ -41,6 +43,9 @@ How to use it:
 | 16 | agent-desktop engine (Engines=agent-desktop,uia) does not darken or restore | 1.22 | P + log | cycle steps 2-3 | lights dark and back; rgb-aura log has `Flow armoury-select-effect passed` (steps `via agent-desktop`) |
 | 17 | agent-desktop failing leaves the lights wrong | 1.22 | A + log | `test-aura-engines.ps1`; desktop-flows `npm test` (fallback cases) | steps show `via uia ... (fallback)` and the cycle still completes |
 | 18 | Slower agent-desktop Dark step cut off or skipped | 1.22 | P + log | cycle step 2 and step 4 | Dark finishes well inside 90 s; no `preparation exceeded` in the log |
+| 19 | Wake during switch-off waited for the switch-off to finish (~20 s) | 1.23 | A + P | lighting-set `Wake during switch-off: the UI restore is held for sign-in`; cycle step 5 | screens back within ~1 s of Space; log `stopping that step now`; lights back after sign-in |
+| 20 | Off during the wake's lighting restore waited up to 120 s | 1.23 | A + P | lighting-set take-over tests; cycle step 6 | lights dark within the normal Dark time; log `Stopped the ... restore that was still running` |
+| 21 | App could not be found (no shortcut) | 1.23 | P | Start menu folder "Screen Off" and the Desktop | "Screen Off" opens Settings; "Desktop Flows Studio" opens the studio page |
 
 ## Known open items
 
